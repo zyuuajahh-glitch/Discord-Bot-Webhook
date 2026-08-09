@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ruang Kendali Webhook</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+  :root{
+    --bg: #0e1015;
+    --panel: #15181f;
+    --panel-2: #1b1f28;
+    --line: #262b36;
+    --text: #e7e9ee;
+    --dim: #8a90a2;
+    --accent: #5865f2;
+    --accent-2: #3ba55d;
+    --danger: #ed4245;
+  }
+  *{ box-sizing: border-box; }
+  html,body{ height:100%; }
+  body{
+    margin:0;
+    background: radial-gradient(ellipse at top left, #171b26 0%, var(--bg) 55%);
+    color: var(--text);
+    font-family: 'Space Grotesk', sans-serif;
+    display:flex;
+    min-height:100vh;
+  }
+
+  .rack{
+    width: 280px;
+    flex-shrink:0;
+    background: var(--panel);
+    border-right: 1px solid var(--line);
+    display:flex;
+    flex-direction:column;
+    padding: 20px 14px;
+    gap: 10px;
+    overflow-y:auto;
+  }
+  .rack-title{
+    font-family:'JetBrains Mono', monospace;
+    font-size: 11px;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--dim);
+    margin: 4px 6px 10px;
+  }
+  .slot{
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 10px 12px;
+    cursor: pointer;
+    transition: border-color .15s, background .15s;
+    position:relative;
+  }
+  .slot:hover{ border-color:#3a4152; }
+  .slot.active{
+    border-color: var(--accent);
+    background: linear-gradient(180deg, rgba(88,101,242,.14), rgba(88,101,242,.04));
+  }
+  .slot-head{ display:flex; align-items:center; gap:8px; font-size: 13px; font-weight:600; }
+  .dot{ width:8px; height:8px; border-radius:50%; background: #4a5162; flex-shrink:0; }
+  .slot.filled .dot{ background: var(--accent-2); }
+  .slot .num{ font-family:'JetBrains Mono', monospace; font-size:10px; color: var(--dim); }
+  .slot input[type=text]{
+    width:100%; margin-top:8px; background:#0f1218; border:1px solid var(--line);
+    border-radius:6px; color: var(--text); font-family:'JetBrains Mono', monospace;
+    font-size: 11px; padding: 7px 8px; outline:none;
+  }
+  .slot input[type=text]:focus{ border-color: var(--accent); }
+  .slot input[type=text]::placeholder{ color:#4a5162; }
+  .slot .label-row{ display:flex; justify-content:space-between; align-items:center; margin-top:6px; }
+  .slot .nick{
+    background:transparent; border:none; border-bottom:1px dashed var(--line);
+    color: var(--dim); font-size:11px; width: 60%; outline:none; padding: 2px 0;
+  }
+  .slot .nick:focus{ color:var(--text); border-color: var(--accent); }
+  .slot .clear-hist{
+    font-family:'JetBrains Mono', monospace; font-size:10px; color:var(--dim);
+    background:none; border:none; cursor:pointer; padding:2px 0; text-decoration:underline;
+  }
+  .slot .clear-hist:hover{ color:var(--danger); }
+
+  .rack-foot{
+    margin-top: auto; font-size: 10.5px; color: var(--dim); line-height:1.5;
+    padding: 10px 6px 2px; border-top: 1px solid var(--line);
+  }
+
+  .stage{ flex:1; display:flex; flex-direction:column; min-width:0; }
+  .stage-head{
+    padding: 18px 26px; border-bottom: 1px solid var(--line);
+    display:flex; align-items:baseline; gap: 12px; justify-content:space-between;
+  }
+  .stage-head-left{ display:flex; align-items:baseline; gap:12px; }
+  .stage-head h1{ font-size: 17px; margin:0; font-weight:700; letter-spacing:.01em; }
+  .stage-head .sub{ font-size:12px; color:var(--dim); font-family:'JetBrains Mono', monospace; }
+  .stage-head button.ghost{
+    background:none; border:1px solid var(--line); color:var(--dim);
+    font-family:'JetBrains Mono', monospace; font-size:11px; padding:6px 10px;
+    border-radius:8px; cursor:pointer;
+  }
+  .stage-head button.ghost:hover{ border-color: var(--danger); color:#ff9a9c; }
+
+  .log{ flex:1; overflow-y:auto; padding: 22px 26px; display:flex; flex-direction:column; gap: 12px; }
+  .log::-webkit-scrollbar{ width:8px; }
+  .log::-webkit-scrollbar-thumb{ background:#262b36; border-radius:4px; }
+
+  .empty{ margin:auto; text-align:center; color: var(--dim); font-size: 13px; max-width: 320px; line-height:1.6; }
+  .empty b{ color: var(--text); }
+
+  .msg{ display:flex; gap:10px; max-width: 640px; animation: rise .18s ease-out; }
+  @keyframes rise{ from{ opacity:0; transform: translateY(4px);} to{opacity:1; transform:none;} }
+  .msg .who{ font-size: 12px; font-weight:700; }
+  .msg .bubble{
+    background: var(--panel-2); border:1px solid var(--line); border-radius: 4px 12px 12px 12px;
+    padding: 8px 12px; font-size: 14px; line-height:1.5;
+  }
+  .msg.pending .bubble{ color: var(--dim); font-style: italic; }
+  .msg.error .bubble{ border-color: var(--danger); color:#ff9a9c; }
+  .msg .meta{ font-family:'JetBrains Mono', monospace; font-size: 10px; color: var(--dim); margin-top:4px; }
+  .avatar{
+    width: 30px; height:30px; border-radius:8px; background: linear-gradient(135deg, var(--accent), #3b4bc9);
+    display:flex; align-items:center; justify-content:center; font-family:'JetBrains Mono', monospace;
+    font-weight:700; font-size:12px; flex-shrink:0;
+  }
+  .attach-preview{ margin-top:6px; max-width: 260px; border-radius:8px; display:block; border:1px solid var(--line); }
+  .embed-card{
+    margin-top:6px; border-left:3px solid var(--accent); background:#101319; border-radius:6px;
+    padding:8px 10px; max-width:300px;
+  }
+  .embed-card .e-title{ font-weight:700; font-size:13px; margin-bottom:3px; }
+  .embed-card .e-desc{ font-size:12.5px; color:var(--dim); line-height:1.5; }
+  .embed-card img{ margin-top:6px; max-width:100%; border-radius:6px; display:block; }
+  .file-chip{
+    font-family:'JetBrains Mono', monospace; font-size:11px; color:var(--dim);
+    background:#101319; border:1px solid var(--line); display:inline-block;
+    padding:3px 8px; border-radius:6px; margin-top:4px;
+  }
+
+  .composer{ border-top: 1px solid var(--line); padding: 14px 26px 18px; }
+  .composer-tools{ display:flex; gap:8px; margin-bottom:8px; flex-wrap:wrap; }
+  .tool-btn{
+    background: var(--panel-2); border:1px solid var(--line); color:var(--dim);
+    font-family:'JetBrains Mono', monospace; font-size:11px; padding:6px 10px;
+    border-radius:8px; cursor:pointer; display:flex; align-items:center; gap:5px;
+  }
+  .tool-btn:hover{ border-color: var(--accent); color: var(--text); }
+  .tool-btn.on{ border-color: var(--accent); color: var(--text); background: rgba(88,101,242,.12); }
+  .file-name-tag{
+    font-family:'JetBrains Mono', monospace; font-size:11px; color: var(--accent-2);
+    display:flex; align-items:center; gap:6px;
+  }
+  .file-name-tag button{ background:none; border:none; color:var(--danger); cursor:pointer; font-size:12px; }
+
+  .embed-panel{
+    display:none; background: var(--panel-2); border:1px solid var(--line); border-radius:10px;
+    padding: 12px; margin-bottom:10px; gap:8px; grid-template-columns: 1fr 1fr; 
+  }
+  .embed-panel.show{ display:grid; }
+  .embed-panel .full{ grid-column: 1 / -1; }
+  .embed-panel label{ font-family:'JetBrains Mono', monospace; font-size:10px; color:var(--dim); display:block; margin-bottom:4px; }
+  .embed-panel input, .embed-panel textarea{
+    width:100%; background:#0f1218; border:1px solid var(--line); border-radius:6px;
+    color:var(--text); font-family:'Space Grotesk', sans-serif; font-size:12.5px; padding:7px 9px; outline:none;
+  }
+  .embed-panel input:focus, .embed-panel textarea:focus{ border-color: var(--accent); }
+  .embed-panel input[type=color]{ padding:2px; height:32px; cursor:pointer; }
+
+  .composer-inner{ display:flex; gap: 10px; align-items:flex-end; }
+  textarea#input{
+    flex:1; resize:none; background: var(--panel-2); border:1px solid var(--line); border-radius: 12px;
+    color: var(--text); font-family:'Space Grotesk', sans-serif; font-size:14px; padding: 12px 14px;
+    outline:none; min-height: 46px; max-height: 140px;
+  }
+  textarea#input:focus{ border-color: var(--accent); }
+  button.send{
+    background: var(--accent); border:none; color:white; font-family:'Space Grotesk', sans-serif;
+    font-weight:700; font-size: 14px; padding: 12px 20px; border-radius: 12px; cursor:pointer;
+    transition: transform .1s, background .15s; flex-shrink:0;
+  }
+  button.send:hover{ background:#4752c4; }
+  button.send:active{ transform: scale(.97); }
+  button.send:disabled{ background:#33384a; color:#6b7080; cursor:not-allowed; }
+
+  .hint{ font-size:11px; color:var(--dim); margin-top:8px; font-family:'JetBrains Mono', monospace; }
+
+  @media (max-width: 760px){
+    body{ flex-direction:column; }
+    .rack{ width:auto; flex-direction:row; overflow-x:auto; border-right:none; border-bottom:1px solid var(--line); }
+    .slot{ min-width:190px; }
+    .rack-foot{ display:none; }
+    .embed-panel{ grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+  <aside class="rack">
+    <div class="rack-title">5 Slot Webhook</div>
+    <div id="slots"></div>
+    <div class="rack-foot">
+      URL webhook, nama panggilan &amp; histori chat disimpan otomatis
+      (tersimpan khusus untuk kamu, terpisah per perangkat/akun).
+    </div>
+  </aside>
+
+  <main class="stage">
+    <div class="stage-head">
+      <div class="stage-head-left">
+        <h1 id="activeName">Belum ada bot dipilih</h1>
+        <span class="sub" id="activeStatus">pilih salah satu slot di kiri</span>
+      </div>
+      <button class="ghost" id="clearBtn" style="display:none">Hapus histori slot ini</button>
+    </div>
+
+    <div class="log" id="log">
+      <div class="empty" id="emptyState">
+        Tempelkan <b>URL Webhook Discord</b> di salah satu dari 5 slot,
+        klik slot itu untuk mengaktifkannya, lalu mulai kirim pesan, gambar, atau embed dari sini.
+      </div>
+    </div>
+
+    <div class="composer">
+      <div class="embed-panel" id="embedPanel">
+        <div class="full"><label>Judul embed</label><input type="text" id="embedTitle" placeholder="Judul (opsional)"></div>
+        <div class="full"><label>Deskripsi embed</label><textarea id="embedDesc" rows="2" placeholder="Isi embed (opsional)"></textarea></div>
+        <div><label>URL gambar embed</label><input type="text" id="embedImageUrl" placeholder="https://..."></div>
+        <div><label>Warna</label><input type="color" id="embedColor" value="#5865f2"></div>
+      </div>
+
+      <div class="composer-tools">
+        <button class="tool-btn" id="embedToggle">🔳 Embed</button>
+        <label class="tool-btn" for="fileInput">🖼️ Lampirkan gambar</label>
+        <input type="file" id="fileInput" accept="image/*" style="display:none">
+        <span class="file-name-tag" id="fileTag" style="display:none"></span>
+      </div>
+
+      <div class="composer-inner">
+        <textarea id="input" placeholder="Tulis pesan..." rows="1"></textarea>
+        <button class="send" id="sendBtn">Kirim</button>
+      </div>
+      <div class="hint" id="hint">Enter untuk kirim &middot; Shift+Enter untuk baris baru</div>
+    </div>
+  </main>
+
+<script>
+  const NUM_SLOTS = 5;
+  const state = {
+    active: null,
+    slots: Array.from({length: NUM_SLOTS}, () => ({ url: '', nick: '' })),
+    history: Array.from({length: NUM_SLOTS}, () => [])
+  };
+  let pendingFile = null;
+  let embedOn = false;
+
+  const slotsEl = document.getElementById('slots');
+  const logEl = document.getElementById('log');
+  const emptyState = document.getElementById('emptyState');
+  const inputEl = document.getElementById('input');
+  const sendBtn = document.getElementById('sendBtn');
+  const activeName = document.getElementById('activeName');
+  const activeStatus = document.getElementById('activeStatus');
+  const clearBtn = document.getElementById('clearBtn');
+  const embedToggle = document.getElementById('embedToggle');
+  const embedPanel = document.getElementById('embedPanel');
+  const embedTitle = document.getElementById('embedTitle');
+  const embedDesc = document.getElementById('embedDesc');
+  const embedImageUrl = document.getElementById('embedImageUrl');
+  const embedColor = document.getElementById('embedColor');
+  const fileInput = document.getElementById('fileInput');
+  const fileTag = document.getElementById('fileTag');
+  const hint = document.getElementById('hint');
+
+  const STORAGE_KEY = 'webhook-chat-state';
+
+  async function loadState(){
+    try{
+      const res = await window.storage.get(STORAGE_KEY, false);
+      if (res && res.value){
+        const saved = JSON.parse(res.value);
+        if (Array.isArray(saved.slots) && saved.slots.length === NUM_SLOTS) state.slots = saved.slots;
+        if (Array.isArray(saved.history) && saved.history.length === NUM_SLOTS) state.history = saved.history;
+      }
+    } catch(e){
+      // no saved state yet, ignore
+    }
+  }
+
+  async function saveState(){
+    try{
+      await window.storage.set(STORAGE_KEY, JSON.stringify({ slots: state.slots, history: state.history }), false);
+    } catch(e){
+      console.error('Gagal menyimpan histori:', e);
+    }
+  }
+
+  function renderSlots(){
+    slotsEl.innerHTML = '';
+    state.slots.forEach((slot, i) => {
+      const div = document.createElement('div');
+      div.className = 'slot' + (slot.url ? ' filled' : '') + (state.active === i ? ' active' : '');
+      div.innerHTML = `
+        <div class="slot-head">
+          <span class="dot"></span>
+          <span>Bot ${i + 1}</span>
+          <span class="num" style="margin-left:auto">#${i + 1}</span>
+        </div>
+        <input type="text" data-role="url" data-i="${i}" placeholder="Tempel URL webhook..." value="${escapeAttr(slot.url)}">
+        <div class="label-row">
+          <input type="text" class="nick" data-role="nick" data-i="${i}" placeholder="nama panggilan bot" value="${escapeAttr(slot.nick)}">
+        </div>
+      `;
+      div.addEventListener('click', (e) => {
+        if (e.target.tagName === 'INPUT') return;
+        if (!slot.url){
+          hint.textContent = 'Isi URL webhook dulu sebelum mengaktifkan slot ini.';
+          return;
+        }
+        state.active = i;
+        renderSlots();
+        updateHeader();
+        renderLog();
+      });
+      slotsEl.appendChild(div);
+    });
+
+    slotsEl.querySelectorAll('input[data-role="url"]').forEach(inp => {
+      inp.addEventListener('click', e => e.stopPropagation());
+      inp.addEventListener('input', e => {
+        const i = +e.target.dataset.i;
+        state.slots[i].url = e.target.value.trim();
+        e.target.closest('.slot').classList.toggle('filled', !!state.slots[i].url);
+      });
+      inp.addEventListener('blur', saveState);
+    });
+    slotsEl.querySelectorAll('input[data-role="nick"]').forEach(inp => {
+      inp.addEventListener('click', e => e.stopPropagation());
+      inp.addEventListener('input', e => {
+        const i = +e.target.dataset.i;
+        state.slots[i].nick = e.target.value;
+        if (state.active === i) updateHeader();
+      });
+      inp.addEventListener('blur', saveState);
+    });
+  }
+
+  function escapeAttr(s){ return (s || '').replace(/"/g, '&quot;'); }
+  function escapeHtml(s){
+    const div = document.createElement('div');
+    div.textContent = s || '';
+    return div.innerHTML;
+  }
+
+  function updateHeader(){
+    if (state.active === null){
+      activeName.textContent = 'Belum ada bot dipilih';
+      activeStatus.textContent = 'pilih salah satu slot di kiri';
+      clearBtn.style.display = 'none';
+      return;
+    }
+    const s = state.slots[state.active];
+    activeName.textContent = s.nick || `Bot ${state.active + 1}`;
+    activeStatus.textContent = `mengirim lewat slot #${state.active + 1}`;
+    clearBtn.style.display = 'inline-block';
+  }
+
+  function renderLog(){
+    logEl.innerHTML = '';
+    if (state.active === null){
+      logEl.appendChild(emptyState);
+      emptyState.style.display = 'block';
+      return;
+    }
+    const hist = state.history[state.active];
+    if (!hist.length){
+      logEl.appendChild(emptyState);
+      emptyState.style.display = 'block';
+      return;
+    }
+    hist.forEach(m => renderMessageRow(m));
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  function renderMessageRow(m){
+    const row = document.createElement('div');
+    row.className = 'msg' + (m.status ? ' ' + m.status : '');
+    const initial = (m.who || '?').trim().charAt(0).toUpperCase() || '?';
+
+    let extra = '';
+    if (m.fileName){
+      extra += `<div class="file-chip">📎 ${escapeHtml(m.fileName)}</div>`;
+    }
+    if (m.embedTitle || m.embedDesc || m.embedImageUrl){
+      extra += `<div class="embed-card" style="border-left-color:${escapeAttr(m.embedColor || '#5865f2')}">
+        ${m.embedTitle ? `<div class="e-title">${escapeHtml(m.embedTitle)}</div>` : ''}
+        ${m.embedDesc ? `<div class="e-desc">${escapeHtml(m.embedDesc)}</div>` : ''}
+        ${m.embedImageUrl ? `<img src="${escapeAttr(m.embedImageUrl)}" alt="">` : ''}
+      </div>`;
+    }
+
+    row.innerHTML = `
+      <div class="avatar">${initial}</div>
+      <div>
+        <div class="who">${escapeHtml(m.who)}</div>
+        ${m.text ? `<div class="bubble">${escapeHtml(m.text)}</div>` : ''}
+        ${extra}
+        <div class="meta">${escapeHtml(m.metaText || '')}</div>
+      </div>
+    `;
+    logEl.appendChild(row);
+    return row;
+  }
+
+  function addLiveMessage(m){
+    emptyState.style.display = 'none';
+    if (logEl.contains(emptyState)) logEl.removeChild(emptyState);
+    const row = renderMessageRow(m);
+    logEl.scrollTop = logEl.scrollHeight;
+    return row;
+  }
+
+  fileInput.addEventListener('change', () => {
+    pendingFile = fileInput.files[0] || null;
+    if (pendingFile){
+      fileTag.style.display = 'inline-flex';
+      fileTag.innerHTML = `${escapeHtml(pendingFile.name)} <button id="removeFile" type="button">✕</button>`;
+      document.getElementById('removeFile').addEventListener('click', (e) => {
+        e.preventDefault();
+        pendingFile = null;
+        fileInput.value = '';
+        fileTag.style.display = 'none';
+      });
+    }
+  });
+
+  embedToggle.addEventListener('click', () => {
+    embedOn = !embedOn;
+    embedToggle.classList.toggle('on', embedOn);
+    embedPanel.classList.toggle('show', embedOn);
+  });
+
+  clearBtn.addEventListener('click', async () => {
+    if (state.active === null) return;
+    state.history[state.active] = [];
+    renderLog();
+    await saveState();
+  });
+
+  async function sendMessage(){
+    const text = inputEl.value.trim();
+    const hasEmbed = embedOn && (embedTitle.value.trim() || embedDesc.value.trim() || embedImageUrl.value.trim());
+    if (!text && !pendingFile && !hasEmbed) return;
+
+    if (state.active === null){
+      hint.textContent = 'Pilih dan aktifkan salah satu slot bot dulu.';
+      return;
+    }
+    const slot = state.slots[state.active];
+    if (!slot.url){
+      hint.textContent = 'Slot ini belum punya URL webhook.';
+      return;
+    }
+
+    const displayName = slot.nick || `Bot ${state.active + 1}`;
+    const msg = {
+      who: displayName,
+      text: text,
+      status: 'pending',
+      metaText: 'mengirim...'
+    };
+    if (pendingFile) msg.fileName = pendingFile.name;
+    if (hasEmbed){
+      msg.embedTitle = embedTitle.value.trim();
+      msg.embedDesc = embedDesc.value.trim();
+      msg.embedImageUrl = embedImageUrl.value.trim();
+      msg.embedColor = embedColor.value;
+    }
+
+    const fileToSend = pendingFile;
+    inputEl.value = '';
+    autoGrow();
+    fileInput.value = '';
+    pendingFile = null;
+    fileTag.style.display = 'none';
+    sendBtn.disabled = true;
+
+    const row = addLiveMessage(msg);
+
+    try{
+      const payload = {};
+      if (text) payload.content = text;
+      if (slot.nick) payload.username = slot.nick;
+      if (hasEmbed){
+        const embed = {};
+        if (msg.embedTitle) embed.title = msg.embedTitle;
+        if (msg.embedDesc) embed.description = msg.embedDesc;
+        if (msg.embedImageUrl) embed.image = { url: msg.embedImageUrl };
+        embed.color = parseInt(msg.embedColor.replace('#',''), 16);
+        payload.embeds = [embed];
+      }
+
+      let res;
+      if (fileToSend){
+        const form = new FormData();
+        form.append('payload_json', JSON.stringify(payload));
+        form.append('files[0]', fileToSend, fileToSend.name);
+        res = await fetch(slot.url, { method: 'POST', body: form });
+      } else {
+        res = await fetch(slot.url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+      }
+
+      if (res.ok || res.status === 204){
+        msg.status = ''; msg.metaText = 'terkirim ke Discord';
+      } else {
+        msg.status = 'error'; msg.metaText = `gagal (HTTP ${res.status})`;
+      }
+    } catch (err){
+      msg.status = 'error'; msg.metaText = 'gagal terkirim — cek URL webhook / koneksi';
+    } finally {
+      row.className = 'msg' + (msg.status ? ' ' + msg.status : '');
+      row.querySelector('.meta').textContent = msg.metaText;
+      sendBtn.disabled = false;
+      state.history[state.active].push(msg);
+      await saveState();
+
+      if (embedOn){
+        embedOn = false;
+        embedToggle.classList.remove('on');
+        embedPanel.classList.remove('show');
+        embedTitle.value = ''; embedDesc.value = ''; embedImageUrl.value = ''; embedColor.value = '#5865f2';
+      }
+    }
+  }
+
+  function autoGrow(){
+    inputEl.style.height = 'auto';
+    inputEl.style.height = Math.min(inputEl.scrollHeight, 140) + 'px';
+  }
+
+  inputEl.addEventListener('input', autoGrow);
+  inputEl.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey){
+      e.preventDefault();
+      sendMessage();
+    }
+  });
+  sendBtn.addEventListener('click', sendMessage);
+
+  (async function init(){
+    await loadState();
+    renderSlots();
+    updateHeader();
+    renderLog();
+  })();
+</script>
+</body>
+</html>
